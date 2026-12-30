@@ -1,0 +1,6 @@
+.env
+*.log
+*.zip
+
+# Cada projeto tem o próprio repositório, clonado aqui dentro
+/agenda-online/

@@ -1,0 +1,68 @@
+# Um Docker para todos os projetos. Cada projeto é uma pasta aqui dentro, com o próprio repositório.
+# Projeto novo: 1) clonar o repositório dele aqui, com a pasta no .gitignore; 2) a linha dela nos volumes de php e caddy; 3) caddy/sites/<projeto>.caddy;
+# 4) as variáveis no .env; 5) um banco próprio no mesmo MySQL.
+name: projetos
+
+services:
+  php:
+    build: ./php
+    restart: unless-stopped
+    mem_limit: 384m
+    environment:
+      TZ: America/Sao_Paulo
+      DB_HOST: mysql
+      AGENDA_AMBIENTE: ${AGENDA_AMBIENTE:-producao}
+      AGENDA_DB_NAME: ${AGENDA_DB_NAME}
+      AGENDA_DB_USER: ${AGENDA_DB_USER}
+      AGENDA_DB_PASSWORD: ${AGENDA_DB_PASSWORD}
+    volumes:
+      - sessoes:/var/lib/php/sessions
+      - ./agenda-online:/var/www/agenda-online
+      - agenda_uploads:/var/www/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    mem_limit: 128m
+    ports:
+      - "${AGENDA_PORTA:-84}:80"
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy_data:/data
+      - ./agenda-online/public:/var/www/agenda-online/public:ro
+      - agenda_uploads:/srv/agenda-online/uploads:ro,nocopy
+    depends_on:
+      - php
+
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    mem_limit: 512m
+    command: --default-time-zone=-03:00 --character-set-server=utf8mb4 --innodb-buffer-pool-size=128M --performance-schema=OFF --max-connections=40
+    ports:
+      - "127.0.0.1:3310:3306"
+    environment:
+      TZ: America/Sao_Paulo
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${AGENDA_DB_NAME}
+      MYSQL_USER: ${AGENDA_DB_USER}
+      MYSQL_PASSWORD: ${AGENDA_DB_PASSWORD}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./agenda-online/database/schema.sql:/docker-entrypoint-initdb.d/1-agenda-schema.sql:ro
+      # Só no ambiente local: negócios fictícios com senha conhecida. Remover na VPS.
+      - ./agenda-online/database/seed_exemplo.sql:/docker-entrypoint-initdb.d/2-agenda-seed.sql:ro
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+volumes:
+  mysql_data:
+  sessoes:
+  caddy_data:
+  agenda_uploads:

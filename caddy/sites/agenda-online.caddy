@@ -1,0 +1,20 @@
+:80 {
+	root * /var/www/agenda-online/public
+	encode gzip
+	header {
+		X-Content-Type-Options nosniff
+		X-Frame-Options DENY
+		Referrer-Policy strict-origin-when-cross-origin
+	}
+	# Imagens enviadas pelos profissionais: só arquivo, nunca passam pelo PHP.
+	handle_path /uploads/* {
+		root * /srv/agenda-online/uploads
+		header Cache-Control "public, max-age=31536000, immutable"
+		header Content-Security-Policy "default-src 'none'"
+		file_server
+	}
+	handle {
+		php_fastcgi php:9000
+		file_server
+	}
+}
